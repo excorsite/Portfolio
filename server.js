@@ -23,6 +23,7 @@ app.use("/api/contact", require("./routes/contact"));
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/admin", require("./routes/admin"));
 
+app.use("/uploads", express.static(path.join(__dirname, "public", "uploads")));
 app.use("/uploads", express.static(uploadsDir));
 app.get("/uploads/:filename", async (req, res, next) => {
   try {
