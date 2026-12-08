@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const { jwtSecret } = require("../config/env");
+const { getJwtSecret } = require("../config/env");
 const User = require("../models/User");
 
 async function requireAuth(req, res, next) {
@@ -11,12 +11,13 @@ async function requireAuth(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(token, jwtSecret);
+    const payload = jwt.verify(token, getJwtSecret());
     const user = await User.findById(payload.sub).select("-password");
     if (!user) return res.status(401).json({ message: "User no longer exists" });
     req.user = user;
     next();
   } catch (error) {
+    if (error.status === 503) return next(error);
     return res.status(401).json({ message: "Invalid or expired token" });
   }
 }
