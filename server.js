@@ -12,20 +12,29 @@ const Profile = require("./models/Profile");
 const app = express();
 const uploadsDir = path.join(__dirname, "uploads");
 
+async function ensureDatabase(req, res, next) {
+  try {
+    await connectDatabase(env.mongoUri);
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: env.clientUrl === "*" ? true : env.clientUrl, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(sanitizeBody);
 
-app.use("/api/portfolio", require("./routes/portfolio"));
-app.use("/api/contact", require("./routes/contact"));
-app.use("/api/auth", require("./routes/auth"));
-app.use("/api/admin", require("./routes/admin"));
+app.use("/api/portfolio", ensureDatabase, require("./routes/portfolio"));
+app.use("/api/contact", ensureDatabase, require("./routes/contact"));
+app.use("/api/auth", ensureDatabase, require("./routes/auth"));
+app.use("/api/admin", ensureDatabase, require("./routes/admin"));
 
 app.use("/uploads", express.static(path.join(__dirname, "public", "uploads")));
 app.use("/uploads", express.static(uploadsDir));
-app.get("/uploads/:filename", async (req, res, next) => {
+app.get("/uploads/:filename", ensureDatabase, async (req, res, next) => {
   try {
     const profile = await Profile.findOne().select("cvUrl").lean();
     const configuredFilename = profile && profile.cvUrl &&
