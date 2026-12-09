@@ -26,16 +26,32 @@
         <button
           class="menu-toggle"
           type="button"
-          aria-label="Toggle menu"
+          aria-label="Open navigation menu"
+          aria-controls="primary-navigation"
           aria-expanded="false"
         >
           ☰
         </button>
-        <div class="nav-links">
+        <div class="nav-links" id="primary-navigation">
           <a href="#about">About</a>
           <a href="#projects">Work</a>
           <a href="#experience">Experience</a>
           <a href="#contact">Contact</a>
+          <a
+            class="mobile-cv-link"
+            id="mobile-cv-view-link"
+            href="/uploads/Suyog_Upadhyay_Pandit_CV.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            >View CV</a
+          >
+          <a
+            class="mobile-cv-link mobile-cv-download"
+            id="mobile-cv-link"
+            href="/uploads/Suyog_Upadhyay_Pandit_CV.pdf"
+            download="Suyog_Upadhyay_Pandit_CV.pdf"
+            >Download CV</a
+          >
         </div>
         <a
           class="nav-cta"
@@ -51,7 +67,6 @@
           href="/uploads/Suyog_Upadhyay_Pandit_CV.pdf"
           target="_blank"
           rel="noopener noreferrer"
-          style="margin-left: 0.75rem"
           >View CV</a
         >
       </nav>

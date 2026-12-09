@@ -125,9 +125,9 @@ function renderProfile(profile) {
     document.getElementById("contact-email").href = `mailto:${profile.email}`;
   }
   if (profile.cvUrl) {
-    const cvLink = document.getElementById("cv-link");
-    cvLink.href = profile.cvUrl;
-    cvLink.hidden = false;
+    ["cv-link", "cv-view-link", "mobile-cv-link", "mobile-cv-view-link"].forEach((id) => {
+      document.getElementById(id).href = profile.cvUrl;
+    });
   }
   if (profile.skills?.length) {
     const track = document.getElementById("skills-track");
@@ -267,14 +267,37 @@ function observeReveal() {
   document.querySelectorAll(".reveal").forEach((element) => observer.observe(element));
 }
 
-document.querySelector(".menu-toggle").addEventListener("click", (event) => {
-  const links = document.querySelector(".nav-links");
-  const open = links.classList.toggle("open");
-  event.currentTarget.setAttribute("aria-expanded", String(open));
+const menuToggle = document.querySelector(".menu-toggle");
+const navLinks = document.querySelector(".nav-links");
+
+function closeNavigationMenu() {
+  navLinks.classList.remove("open");
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.setAttribute("aria-label", "Open navigation menu");
+  menuToggle.textContent = "☰";
+}
+
+menuToggle.addEventListener("click", () => {
+  const open = navLinks.classList.toggle("open");
+  menuToggle.setAttribute("aria-expanded", String(open));
+  menuToggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+  menuToggle.textContent = open ? "×" : "☰";
 });
-document.querySelectorAll(".nav-links a").forEach((link) => link.addEventListener("click", () => {
-  document.querySelector(".nav-links").classList.remove("open");
-}));
+
+navLinks.querySelectorAll("a").forEach((link) => {
+  link.addEventListener("click", closeNavigationMenu);
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".nav")) closeNavigationMenu();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && navLinks.classList.contains("open")) {
+    closeNavigationMenu();
+    menuToggle.focus();
+  }
+});
 
 document.getElementById("contact-form").addEventListener("submit", async (event) => {
   event.preventDefault();
