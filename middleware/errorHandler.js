@@ -15,6 +15,10 @@ function errorHandler(error, req, res, next) {
     return res.status(409).json({ message: "A record with that value already exists" });
   }
 
+  if (error.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ message: "CV files must be 4 MB or smaller" });
+  }
+
   if (error.name === "CastError") {
     return res.status(400).json({ message: "Invalid identifier" });
   }

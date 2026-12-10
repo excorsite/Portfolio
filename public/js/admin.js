@@ -1,11 +1,24 @@
 const TOKEN_KEY = "portfolio_admin_token";
+const DEFAULT_CV_URL = "/uploads/Suyog_Upadhyay_Pandit_CV.pdf";
+const MAX_CV_SIZE = 4 * 1024 * 1024;
 let dashboard = null;
 
 const loginScreen = document.getElementById("login-screen");
 const adminShell = document.getElementById("admin-shell");
 
 function token() { return localStorage.getItem(TOKEN_KEY); }
-function authHeaders() { return { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" }; }
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+  }[character]));
+}
+
+function setStatus(id, message, isError = false) {
+  const status = document.getElementById(id);
+  status.textContent = message;
+  status.classList.toggle("error", isError);
+}
+
 async function api(url, options = {}) {
   const response = await fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token()}` } });
   if (response.status === 401) logout();
@@ -39,6 +52,15 @@ function fillProfile() {
     if (form.elements[name]) form.elements[name].value = profile[name] || "";
   });
   form.elements.skills.value = (profile.skills || []).join(", ");
+  updateCurrentCv(profile.cvUrl || DEFAULT_CV_URL);
+}
+
+function updateCurrentCv(url) {
+  const currentCv = document.getElementById("cv-current");
+  currentCv.hidden = !url;
+  if (!url) return;
+  document.getElementById("cv-current-view").href = url;
+  document.getElementById("cv-current-download").href = url;
 }
 
 document.getElementById("login-form").addEventListener("submit", async (event) => {
@@ -52,8 +74,14 @@ document.getElementById("login-form").addEventListener("submit", async (event) =
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(Object.fromEntries(new FormData(form)))
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.message);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = response.status === 401
+        ? "Admin email or password is incorrect. Check the email used to create the account."
+        : data.message || "Sign-in failed. Check the deployment configuration.";
+      throw new Error(message);
+    }
+    if (!data.token) throw new Error("The server did not return an admin session. Check the deployment logs.");
     localStorage.setItem(TOKEN_KEY, data.token);
     await loadDashboard();
   } catch (error) {
@@ -73,21 +101,51 @@ document.querySelectorAll(".admin-nav").forEach((button) => button.addEventListe
 
 document.getElementById("profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
   try {
-    await api("/api/admin/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
-    alert("Profile saved");
-  } catch (error) { alert(error.message); }
+    dashboard.profile = await api("/api/admin/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+    setStatus("profile-status", "Profile saved.");
+  } catch (error) {
+    setStatus("profile-status", error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.getElementById("cv-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const formData = new FormData(event.currentTarget);
+  const form = event.currentTarget;
+  const file = form.elements.cv.files[0];
+  if (!file) {
+    setStatus("cv-status", "Choose a PDF to upload.", true);
+    return;
+  }
+  if (file.size > MAX_CV_SIZE) {
+    setStatus("cv-status", "Choose a PDF that is 4 MB or smaller.", true);
+    return;
+  }
+
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  setStatus("cv-status", "Uploading CV…");
   try {
-    const response = await fetch("/api/admin/cv", { method: "POST", headers: { Authorization: `Bearer ${token()}` }, body: formData });
+    const response = await fetch("/api/admin/cv", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token()}` },
+      body: new FormData(form)
+    });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.message);
-    alert("CV uploaded");
-  } catch (error) { alert(error.message); }
+    if (!response.ok) throw new Error(data.message || "CV upload failed.");
+    dashboard.profile = data.profile;
+    updateCurrentCv(data.cvUrl);
+    form.reset();
+    setStatus("cv-status", "CV updated. The main page now uses this file.");
+  } catch (error) {
+    setStatus("cv-status", error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 const projectDialog = document.getElementById("project-dialog");
@@ -96,15 +154,16 @@ document.getElementById("add-project").addEventListener("click", () => {
   projectForm.reset();
   projectForm.elements.id.value = "";
   document.getElementById("project-dialog-title").textContent = "Add project";
+  setStatus("project-status", "");
   projectDialog.showModal();
 });
 
 function renderProjects() {
   const root = document.getElementById("admin-projects");
-  root.innerHTML = dashboard.projects.map((project) => `
+  root.innerHTML = (dashboard.projects || []).map((project) => `
     <div class="admin-list-item">
-      <div><h3>${project.title}</h3><p>${project.description}</p></div>
-      <div class="admin-actions"><button class="button ghost small" data-edit-project="${project._id}">Edit</button><button class="button ghost small danger-button" data-delete-project="${project._id}">Delete</button></div>
+      <div><h3>${escapeHtml(project.title)}</h3><p>${escapeHtml(project.description)}</p></div>
+      <div class="admin-actions"><button class="button ghost small" data-edit-project="${escapeHtml(project._id)}">Edit</button><button class="button ghost small danger-button" data-delete-project="${escapeHtml(project._id)}">Delete</button></div>
     </div>`).join("") || "<p>No projects yet.</p>";
   root.querySelectorAll("[data-edit-project]").forEach((button) => button.addEventListener("click", () => editProject(button.dataset.editProject)));
   root.querySelectorAll("[data-delete-project]").forEach((button) => button.addEventListener("click", () => deleteItem("project", button.dataset.deleteProject)));
@@ -129,11 +188,19 @@ projectForm.addEventListener("submit", async (event) => {
   data.order = Number(data.order) || 0;
   const id = data.id;
   delete data.id;
+  const submitButton = projectForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  setStatus("project-status", id ? "Saving project changes…" : "Adding project…");
   try {
     await api(id ? `/api/admin/projects/${id}` : "/api/admin/projects", { method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     projectDialog.close();
     await loadDashboard();
-  } catch (error) { alert(error.message); }
+    setStatus("project-status", "Project saved. The main page will show the updated list.");
+  } catch (error) {
+    setStatus("project-status", error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 async function deleteItem(type, id) {
@@ -156,10 +223,10 @@ document.getElementById("add-experience").addEventListener("click", () => {
 function toDateInput(value) { return value ? new Date(value).toISOString().slice(0, 10) : ""; }
 function renderExperiences() {
   const root = document.getElementById("admin-experiences");
-  root.innerHTML = dashboard.experiences.map((item) => `
+  root.innerHTML = (dashboard.experiences || []).map((item) => `
     <div class="admin-list-item">
-      <div><h3>${item.role} — ${item.company}</h3><p>${item.description || ""}</p></div>
-      <div class="admin-actions"><button class="button ghost small" data-edit-experience="${item._id}">Edit</button><button class="button ghost small danger-button" data-delete-experience="${item._id}">Delete</button></div>
+      <div><h3>${escapeHtml(item.role)} — ${escapeHtml(item.company)}</h3><p>${escapeHtml(item.description || "")}</p></div>
+      <div class="admin-actions"><button class="button ghost small" data-edit-experience="${escapeHtml(item._id)}">Edit</button><button class="button ghost small danger-button" data-delete-experience="${escapeHtml(item._id)}">Delete</button></div>
     </div>`).join("") || "<p>No experience yet.</p>";
   root.querySelectorAll("[data-edit-experience]").forEach((button) => button.addEventListener("click", () => editExperience(button.dataset.editExperience)));
   root.querySelectorAll("[data-delete-experience]").forEach((button) => button.addEventListener("click", () => deleteItem("experience", button.dataset.deleteExperience)));
@@ -195,11 +262,11 @@ function renderMessages() {
   const unread = dashboard.unread || 0;
   document.getElementById("unread-count").textContent = unread;
   const root = document.getElementById("admin-messages");
-  root.innerHTML = dashboard.messages.map((item) => `
+  root.innerHTML = (dashboard.messages || []).map((item) => `
     <article class="message-item ${item.read ? "" : "unread"}">
-      <div class="message-meta"><strong>${item.name} — ${item.email}</strong><span>${new Date(item.createdAt).toLocaleString()}</span></div>
-      <h3>${item.subject || "No subject"}</h3><p>${item.message}</p>
-      <div class="admin-actions">${item.read ? "" : `<button class="button ghost small" data-read="${item._id}">Mark read</button>`}<button class="button ghost small danger-button" data-delete-message="${item._id}">Delete</button></div>
+      <div class="message-meta"><strong>${escapeHtml(item.name)} — ${escapeHtml(item.email)}</strong><span>${new Date(item.createdAt).toLocaleString()}</span></div>
+      <h3>${escapeHtml(item.subject || "No subject")}</h3><p>${escapeHtml(item.message)}</p>
+      <div class="admin-actions">${item.read ? "" : `<button class="button ghost small" data-read="${escapeHtml(item._id)}">Mark read</button>`}<button class="button ghost small danger-button" data-delete-message="${escapeHtml(item._id)}">Delete</button></div>
     </article>`).join("") || "<p>No messages yet.</p>";
   root.querySelectorAll("[data-read]").forEach((button) => button.addEventListener("click", async () => {
     await api(`/api/admin/messages/${button.dataset.read}/read`, { method: "PATCH" });
@@ -214,4 +281,9 @@ function renderMessages() {
 
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
 
-if (token()) loadDashboard().catch(() => logout());
+if (token()) {
+  loadDashboard().catch((error) => {
+    logout();
+    setStatus("login-status", error.message, true);
+  });
+}

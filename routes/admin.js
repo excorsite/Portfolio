@@ -1,9 +1,8 @@
 const express = require("express");
-const path = require("path");
-const fs = require("fs");
 const multer = require("multer");
 const requireAuth = require("../middleware/auth");
 const Profile = require("../models/Profile");
+const CV = require("../models/CV");
 const Project = require("../models/Project");
 const Experience = require("../models/Experience");
 const Message = require("../models/Message");
@@ -11,35 +10,26 @@ const Message = require("../models/Message");
 const router = express.Router();
 router.use(requireAuth);
 
-const uploadsDir = path.join(__dirname, "..", "uploads");
-fs.mkdirSync(uploadsDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: uploadsDir,
-  filename: (req, file, cb) => {
-    const safeName = file.originalname.replace(/[^a-z0-9._-]/gi, "-");
-    cb(null, `cv-${Date.now()}-${safeName}`);
-  }
-});
-
 const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (file.mimetype === "application/pdf") cb(null, true);
-    else cb(new Error("Only PDF files are allowed"));
-  }
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024 }
 });
 
 router.get("/dashboard", async (req, res, next) => {
   try {
-    const [profile, projects, experiences, messages, unread] = await Promise.all([
+    const [profile, projects, experiences, messages, unread, currentCv] = await Promise.all([
       Profile.findOne(),
       Project.find(),
       Experience.find(),
       Message.find().sort({ createdAt: -1 }),
-      Message.countDocuments({ read: false })
+      Message.countDocuments({ read: false }),
+      CV.exists({ _id: "current" })
     ]);
+    if (profile) {
+      profile.cvUrl = currentCv
+        ? "/api/portfolio/cv"
+        : "/uploads/Suyog_Upadhyay_Pandit_CV.pdf";
+    }
     res.json({ profile, projects, experiences, messages, unread });
   } catch (error) {
     next(error);
@@ -61,7 +51,17 @@ router.put("/profile", async (req, res, next) => {
 router.post("/cv", upload.single("cv"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: "A PDF CV is required" });
-    const cvUrl = `/uploads/${req.file.filename}`;
+    if (!req.file.buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) {
+      return res.status(400).json({ message: "The uploaded file is not a valid PDF." });
+    }
+
+    const cvUrl = "/api/portfolio/cv";
+    await CV.findByIdAndUpdate("current", { data: req.file.buffer }, {
+      new: true,
+      upsert: true,
+      runValidators: true,
+      setDefaultsOnInsert: true
+    });
     const profile = await Profile.findOneAndUpdate({}, { cvUrl }, { new: true, upsert: true, setDefaultsOnInsert: true });
     res.json({ cvUrl, profile });
   } catch (error) {

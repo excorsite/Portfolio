@@ -102,8 +102,8 @@ async function loadPortfolio() {
     renderProjects(data.projects);
     renderExperience(data.experiences);
   } catch {
-    renderProjects([]);
-    renderExperience([]);
+    renderProjects(null);
+    renderExperience(null);
   }
 }
 
@@ -141,12 +141,8 @@ function renderProfile(profile) {
 }
 
 function renderProjects(projects) {
-  const savedProjects = Array.isArray(projects) ? projects : [];
-  const featuredUrls = new Set(featuredRepositories.map((project) => project.githubUrl));
-  const allProjects = [
-    ...featuredRepositories,
-    ...savedProjects.filter((project) => !featuredUrls.has(project.githubUrl))
-  ];
+  const usesFallbackProjects = !Array.isArray(projects);
+  const allProjects = usesFallbackProjects ? featuredRepositories : projects;
   document.getElementById("project-count").textContent = `${allProjects.length}+`;
   const grid = document.getElementById("projects-grid");
   if (!allProjects.length) {
@@ -157,12 +153,16 @@ function renderProjects(projects) {
     const technologies = project.technologies || [];
     const highlights = project.highlights || technologies;
     const repoUrl = safeExternalUrl(project.githubUrl || "");
+    const liveUrl = safeExternalUrl(project.liveUrl || "");
+    const imageUrl = safeExternalUrl(project.image || "");
     const readmeUrl = repoUrl ? `${repoUrl}#readme` : "";
     const filesUrl = repoUrl ? `${repoUrl}/tree/main` : "";
+    const projectUrl = liveUrl || repoUrl || "#contact";
     const monogram = project.monogram || String(project.title || "P").slice(0, 1);
     return `
     <article class="portfolio-project-parent reveal">
       <div class="portfolio-project-card">
+        ${imageUrl ? `<img class="portfolio-project-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy" decoding="async">` : ""}
         <div class="portfolio-project-logo" aria-hidden="true">
           <span class="portfolio-project-circle portfolio-project-circle1"></span>
           <span class="portfolio-project-circle portfolio-project-circle2"></span>
@@ -172,7 +172,7 @@ function renderProjects(projects) {
         </div>
         <div class="portfolio-project-glass"></div>
         <div class="portfolio-project-content">
-          <span class="portfolio-project-kicker">FEATURED PROJECT · ${String(index + 1).padStart(2, "0")}</span>
+          <span class="portfolio-project-kicker">${usesFallbackProjects || project.featured ? "FEATURED PROJECT" : "PROJECT"} · ${String(index + 1).padStart(2, "0")}</span>
           <span class="portfolio-project-title">${escapeHtml(project.title)}</span>
           <span class="portfolio-project-text">${escapeHtml(project.description)}</span>
           <div class="portfolio-project-stack">${technologies.slice(0, 3).map((technology) => `<span>${escapeHtml(technology)}</span>`).join("")}</div>
@@ -184,7 +184,7 @@ function renderProjects(projects) {
             ${readmeUrl ? `<a class="portfolio-project-link" href="${escapeHtml(readmeUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Read ${escapeHtml(project.title)} README" title="Read project README"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V8h4.5M8 12h8M8 16h8"></path></svg></a>` : ""}
             ${filesUrl ? `<a class="portfolio-project-link" href="${escapeHtml(filesUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Browse ${escapeHtml(project.title)} source files" title="Browse source files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H10l2 2h7.5A1.5 1.5 0 0 1 21 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-13Z"></path></svg></a>` : ""}
           </div>
-          <a class="portfolio-project-more" href="${escapeHtml(repoUrl || "#contact")}" ${repoUrl ? 'target="_blank" rel="noopener noreferrer"' : ""}>View more <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a>
+          <a class="portfolio-project-more" href="${escapeHtml(projectUrl)}" ${liveUrl || repoUrl ? 'target="_blank" rel="noopener noreferrer"' : ""}>${liveUrl ? "View live" : "View more"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a>
         </div>
       </div>
     </article>
@@ -195,14 +195,7 @@ function renderProjects(projects) {
 
 function renderExperience(experiences) {
   const list = document.getElementById("experience-list");
-  const savedExperiences = Array.isArray(experiences) ? experiences : [];
-  const isFeaturedExperience = (item) =>
-    item.company?.trim().toLowerCase() === featuredExperience.company.toLowerCase() &&
-    item.role?.trim().toLowerCase() === featuredExperience.role.toLowerCase();
-  const allExperiences = [
-    featuredExperience,
-    ...savedExperiences.filter((item) => !isFeaturedExperience(item))
-  ];
+  const allExperiences = Array.isArray(experiences) ? experiences : [featuredExperience];
 
   list.innerHTML = allExperiences.map((item, index) => {
     const period = item.period ||
